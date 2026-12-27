@@ -37,11 +37,19 @@ export function hipRoof(roof, b, { x, z, ry = 0, w, d, y, over = 0.4, pitch = 0.
   if (detail) b.at(x, 0, z, ry, (b) => { b.box(w + over * 2 - 0.02, 0.12, d + over * 2 - 0.02, '#8a5036', 0, y - 0.125, 0); if (detail > 1) { const L = [[-W, D], [W, D], [W, -D], [-W, -D]]; for (const [a, e] of L) { const p = swap ? [e, y + 0.03, -a] : [a, y + 0.03, e], q0 = Math.sign(a) * R, q = swap ? [0, y + H + 0.03, -q0] : [q0, y + H + 0.03, 0]; b.tube([p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], q], 0.085, '#c67a52', { seg: 6 }); } if (R > 0.1) b.tube(swap ? [[0, y + H + 0.04, R], [0, y + H + 0.04, 0], [0, y + H + 0.04, -R]] : [[-R, y + H + 0.04, 0], [0, y + H + 0.04, 0], [R, y + H + 0.04, 0]], 0.095, '#c67a52', { seg: 4 }); } });
   return H;
 }
+// 從高處繞一圈才看得到的背面：窗簡單一點，被隔壁擋住的不做。C.mura 是所有房子的外牆，manca 是還沒有窗的那幾面
+export function retro(C) {
+  const coperto = (x, y, z, me) => C.mura.some((h) => { if (h === me || y > h.y + h.H) return false; const c = Math.cos(h.ry), s = Math.sin(h.ry), X = x - h.x, Z = z - h.z; return Math.abs(X * c - Z * s) < h.w / 2 + 0.3 && Math.abs(X * s + Z * c) < h.d / 2 + 0.3; });
+  for (const h of C.mura) for (const [k, a, len, off] of [['f', 0, h.w, h.d / 2], ['r', PI / 2, h.d, h.w / 2], ['b', PI, h.w, h.d / 2], ['l', -PI / 2, h.d, h.w / 2]]) { if (!h.manca.includes(k)) continue;
+    const n = Math.max(1, Math.round((len - 1) / 2.7)), gap = len / n, c = Math.cos(h.ry), s = Math.sin(h.ry); C.mid.at(h.x, h.y, h.z, h.ry, (b) => b.at(Math.sin(a) * off, 0, Math.cos(a) * off, a, (b) => { C.lit.frames = [...b.frames];
+      for (let i = 0; i < n; i++) for (let f = h.terra ? 0 : 1; f < h.floors; f++) { const cx = -len / 2 + gap * (i + 0.5), y = f ? h.h0 + (f - 1) * h.fh + 0.75 : 1.35, half = rnd() < 0.1, lamp = rnd() < 0.4, o = off + 0.7, X = Math.sin(a) * o + cx * Math.cos(a), Z = Math.cos(a) * o - cx * Math.sin(a); if (coperto(h.x + X * c + Z * s, h.y + y + 0.8, h.z - X * s + Z * c, h)) continue; windowAt(b, C.lit, cx, y, 0.92, !f ? 1.35 : f === h.floors - 1 && h.floors > 3 ? 1.1 : 1.62, { shutter: h.shutter, detail: 1, half, lamp }); }
+      C.lit.frames = []; })); }
+}
 export function chimney(b, x, y, z, s = 1, color = '#cf8a5a') { b.box(0.62 * s, 1.1 * s, 0.62 * s, color, x, y, z).box(0.8 * s, 0.1 * s, 0.8 * s, STONE2, x, y + 1.1 * s, z).box(0.56 * s, 0.26 * s, 0.56 * s, '#5b3527', x, y + 1.2 * s, z); for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) b.box(0.13 * s, 0.28 * s, 0.13 * s, color, x + a * 0.28 * s, y + 1.2 * s, z + c * 0.28 * s); b.box(0.84 * s, 0.09 * s, 0.84 * s, '#b8633f', x, y + 1.47 * s, z); }
 
 // 一棟房子。sides 指定哪幾面要做窗（省面數）：f 前、r 右、b 後、l 左
 export function house(C, { x, z, ry = 0, w, d, floors = 3, h0 = 4, fh = 3.1, color = pick(PLASTER), detail = 1, sides = 'frbl', shutter = pick(SHUT), roof = true, door = true, y = 0, noGround = '', bare = [], scavi = null }) {
-  const b = detail === 0 ? C.far : detail === 1 ? C.mid : C.near, H = h0 + (floors - 1) * fh + 0.5;
+  const b = detail === 0 ? C.far : detail === 1 ? C.mid : C.near, H = h0 + (floors - 1) * fh + 0.5; C.mura?.push({ x, z, ry, w, d, y, H, h0, fh, floors, shutter, manca: scavi ? '' : [...'frbl'].filter((k) => !sides.includes(k)).join('') });
   /* bare：正面這幾段 [從, 到, 幾層] 不放窗和門，留給店面 */ const junk = new Builder(), free = (k, cx, f) => k !== 'f' || !bare.some(([a, e, n = 1]) => cx > a && cx < e && f < n);
   b.at(x, y, z, ry, (b) => {
     // scavi：這棟的正面有走得進去的門（座標從正面的牆量起）；gap 是門洞從哪到哪，牆腳的石條要讓開

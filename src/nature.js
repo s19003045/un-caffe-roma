@@ -1,4 +1,6 @@
 // 樹與植物：傘松、柏樹、梧桐、盆栽
+import * as THREE from 'three';
+import { palla } from './dettaglio.js';
 import { rnd, pick, TAU, PI } from './kit.js';
 import { GOLD, GREEN, RED } from './building.js';
 const PINE = ['#5d6b38', '#6d7a40', '#4e5d33', '#7a8447'], BARK = '#7a5440';
@@ -6,7 +8,9 @@ const PINE = ['#5d6b38', '#6d7a40', '#4e5d33', '#7a8447'], BARK = '#7a5440';
 export function pine(b, x, z, h = 9, R = 3.4, y = 0, fine = false) { const lean = rnd(-0.5, 0.5); b.tube([[x, y, z], [x + lean * 0.3, y + h * 0.4, z], [x + lean, y + h * 0.82, z + 0.1]], 0.17 * (h / 9), '#96694c', { seg: 8 }); for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + rnd(0.5); b.tube([[x + lean * 0.8, y + h * 0.7, z], [x + lean + Math.cos(a) * R * 0.3, y + h * 0.84, z + Math.sin(a) * R * 0.3], [x + lean + Math.cos(a) * R * 0.62, y + h * 0.93, z + Math.sin(a) * R * 0.62]], 0.07, '#96694c', { seg: 5 }); } b.leaves(fine ? 26 : 14, R * 0.84, R * 0.26, PINE, x + lean, y + h, z, [1, 0.14, 1], { flat: 0.5 }); if (fine) b.leaves(520, R * 1.02, R * 0.066, [...PINE, '#8c9450'], x + lean, y + h + R * 0.07, z, [1, 0.2, 1], { det: 0, flat: 0.6 }); }
 export function cypress(b, x, z, h = 6, y = 0) { b.cyl(0.08, 0.1, 0.5, BARK, x, y, z, { seg: 6 }); for (let i = 0; i < 6; i++) { const k = i / 5, r = (0.62 - Math.abs(k - 0.35) * 0.72) * (h / 6); /* 越上面越細，要拉長一點才接得起來 */ b.ball(r, pick(['#46552f', '#3d4c2c', '#516037']), x, y + 0.6 + k * (h - 1), z, { scale: [1, Math.max(1.9, ((h - 1) * 0.17) / r), 1], seg: 8 }); } }
 export function plane(b, x, z, h = 5.4, R = 1.9, y = 0, colors = GOLD) { b.tube([[x, y, z], [x + rnd(-0.1, 0.1), y + h * 0.35, z], [x + rnd(-0.25, 0.25), y + h * 0.66, z]], 0.16, '#a08064', { seg: 7 }); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + rnd(0.6); b.tube([[x, y + h * 0.4, z], [x + Math.cos(a) * R * 0.4, y + h * 0.62, z + Math.sin(a) * R * 0.4], [x + Math.cos(a) * R * 0.75, y + h * 0.84, z + Math.sin(a) * R * 0.75]], 0.055, '#a08064', { seg: 6 }); } b.leaves(24, R * 0.74, R * 0.25, ['#c9862a', '#b8742a', '#d3942f'], x, y + h * 0.82, z, [1, 0.76, 1]); for (const [k, r] of [[0.86, 260], [1.12, 300]]) b.leaves(r, R * k, 0.115, [...colors, '#c4552e', '#a9a044'], x, y + h * 0.82, z, [1, 0.78, 1], { det: 0, flat: 0.45 }); }
-export function treeFar(b, x, z, r, y = 0) { const c = pick([GOLD, GOLD, GREEN, PINE, ['#b9632f', '#cf8036']]); b.ball(r, pick(c), x, y + r * 0.9, z, { seg: 7, scale: [1, 0.9, 1] }).ball(r * 0.7, pick(c), x + r * 0.5, y + r * 1.3, z + r * 0.3, { seg: 6 }); }
+export function treeFar(b, x, z, r, y = 0) { const c = pick([GOLD, GOLD, GREEN, PINE, ['#b9632f', '#cf8036']]); b.alberi?.push([x, y, z, r, c]); b.ball(r, pick(c), x, y + r * 0.9, z, { seg: 7, scale: [1, 0.9, 1] }).ball(r * 0.7, pick(c), x + r * 0.5, y + r * 1.3, z + r * 0.3, { seg: 6 }); }
+// 遠樹只有兩顆球，從高處拉近會看到；在球面上貼一層葉子
+export function chioma(b, x, y, z, r, c) { for (const [X, Y, Z, R, n] of [[x, y + r * 0.9, z, r, 64], [x + r * 0.5, y + r * 1.3, z + r * 0.3, r * 0.7, 40]]) for (let i = 0; i < n; i++) { const a = rnd(TAU), h = rnd(-0.55, 1), k = Math.sqrt(1 - h * h) * R; b.add(palla(R * rnd(0.15, 0.27), 0), pick(c), X + Math.cos(a) * k, Y + h * R * 0.92, Z + Math.sin(a) * k, { rx: rnd(3), ry: rnd(3), scale: [1, 0.75, 1] }); } }
 
 export function pot(b, x, y, z, s = 1, color = '#b9623f') { b.lathe([[0.0, 0], [0.15, 0], [0.2, 0.2], [0.235, 0.33], [0.26, 0.33], [0.265, 0.41], [0.225, 0.41], [0.21, 0.36], [0, 0.36]].map(([a, c]) => [a * s, c * s]), color, x, y, z, { seg: 16 }); }
 export function shrub(b, x, z, { y = 0, s = 1, kind = 'olive' } = {}) {

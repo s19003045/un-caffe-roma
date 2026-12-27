@@ -1,4 +1,5 @@
 // 哪裡能走：把場景裡及膝到胸口高的東西投影到地上，做成一張格子地圖；也負責找路
+import { quanti } from './dettaglio.js';
 import { ROOM, BAR, SIDE, DOOR, SCALA, lift } from './plan.js';
 const C = 0.12, X0 = -26, Z0 = -61.5, W = 460, H = 800, LO = 0.24, HI = 1.5, BODY = 0.21; // 格子大小、範圍、要避開的高度、人的半徑（公尺）
 export const cell = (x, z) => { const i = Math.floor((x - X0) / C), j = Math.floor((z - Z0) / C); return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i; }, at = (c) => [X0 + ((c % W) + 0.5) * C, Z0 + (Math.floor(c / W) + 0.5) * C];
@@ -12,7 +13,7 @@ export function makeGround(scene, skip, chiuso = []) { // chiuso：[x, z, 半徑
   scene.updateMatrixWorld(true); scene.traverse((m) => {
     if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || m.parent?.isMesh || m.material.visible === false || (m.material.transparent && !m.material.depthWrite)) return; for (let o = m; o; o = o.parent) if (skip.has(o)) return;
     const g = m.geometry, p = g.attributes.position?.array, ix = g.index?.array, e = m.matrixWorld.elements; if (!p) return; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox.clone().applyMatrix4(m.matrixWorld); if (b.max.y < LO || b.min.y > HI + (b.min.z < SCALA.z ? SCALA.h : 0) || b.max.x < X0 || b.min.x > X0 + W * C || b.max.z < Z0 || b.min.z > Z0 + H * C) return;
-    const n = ix ? ix.length : p.length / 3, T = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; for (let i = 0; i < n; i += 3) { for (let k = 0; k < 3; k++) { const j = (ix ? ix[i + k] : i + k) * 3, x = p[j], y = p[j + 1], z = p[j + 2], t = T[k]; t[0] = e[0] * x + e[4] * y + e[8] * z + e[12]; t[1] = e[1] * x + e[5] * y + e[9] * z + e[13]; t[2] = e[2] * x + e[6] * y + e[10] * z + e[14]; t[1] -= lift(t[0], t[2]); /* 石階上的東西，從那裡的地面算起 */ } face(T[0], T[1], T[2]); }
+    const n = quanti(g), T = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; for (let i = 0; i < n; i += 3) { for (let k = 0; k < 3; k++) { const j = (ix ? ix[i + k] : i + k) * 3, x = p[j], y = p[j + 1], z = p[j + 2], t = T[k]; t[0] = e[0] * x + e[4] * y + e[8] * z + e[12]; t[1] = e[1] * x + e[5] * y + e[9] * z + e[13]; t[2] = e[2] * x + e[6] * y + e[10] * z + e[14]; t[1] -= lift(t[0], t[2]); /* 石階上的東西，從那裡的地面算起 */ } face(T[0], T[1], T[2]); }
   });
   // 吧台裡面、麵包房後面不給進；地圖最外圈是盡頭
   const shut = (x, z) => (x < BAR.x1 && x > ROOM.x0 - 1 && z < 2.6 && z > ROOM.z0 - 2) || (z < ROOM.z0 + 0.15 && z > -12 && Math.abs(x) < 5) || x < -24.5 || x > (z < -20 ? 29 : 23.5) || z < (x > 5 ? -61 : x < -8 ? -4.3 : -13) || z > 34.4;

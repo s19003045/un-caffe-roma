@@ -5,7 +5,7 @@ import { BAR, CASSA, MACHINE, TABLES, TOP } from './plan.js';
 // 會擋視線的東西：[x0, x1, y0, y1, z0, z1]
 const CASE = [-2.42, -1.62, 0, 1.42, BAR.caseZ0 - 0.04, BAR.z0 + 0.02], COUNTER = [BAR.x0 - 0.05, BAR.x1 + 0.05, 0, BAR.top + 0.02, BAR.z0, BAR.z1 + 0.05], TILL = [CASSA.x - 0.22, CASSA.x + 0.22, BAR.top, 1.42, CASSA.z - 0.26, CASSA.z + 0.26];
 const top = ([x, z], r) => [x - r, x + r, TOP - 0.05, TOP + 0.02, z - r, z + r], BOX = [CASE, COUNTER, TILL, [MACHINE.x - 0.4, MACHINE.x + 0.4, 0.9, 1.95, MACHINE.z - 0.45, MACHINE.z + 0.45], top(TABLES.prof, 0.36), top(TABLES.amiche, 0.36), top(TABLES.amici, 0.34)];
-const LAMP = [[-1.95, 2.72, 1.5], [-1.95, 2.72, -1.0], [2.3, 2.75, -1.4], [3.1, 2.75, 1.75]].map((p) => V(...p)), FLOWER = [V(TABLES.prof[0] + 0.05, TOP + 0.2, TABLES.prof[1] + 0.2), V(TABLES.amiche[0], TOP + 0.2, TABLES.amiche[1])];
+export const LAMP = [[-1.95, 2.72, 1.5], [-1.95, 2.72, -1.0], [2.3, 2.75, -1.4], [3.1, 2.75, 1.75]].map((p) => V(...p)), FLOWER = [V(TABLES.prof[0] + 0.05, TOP + 0.2, TABLES.prof[1] + 0.2), V(TABLES.amiche[0], TOP + 0.2, TABLES.amiche[1])];
 
 const inBox = (a, b, [x0, x1, y0, y1, z0, z1]) => { let s = 0, e = 1; for (const [p, q, lo, hi] of [[a.x, b.x, x0, x1], [a.y, b.y, y0, y1], [a.z, b.z, z0, z1]]) { const d = q - p; if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) return false; continue; } const u = (lo - p) / d, v = (hi - p) / d; s = Math.max(s, Math.min(u, v)); e = Math.min(e, Math.max(u, v)); if (s > e) return false; } return true; };
 const t1 = V(), t2 = V(), inBall = (a, b, c, r, dy = 0) => { t1.copy(b).sub(a); t2.copy(c).sub(a); t2.y += dy; const k = clamp(t2.dot(t1) / t1.lengthSq()); return t2.addScaledVector(t1, -k).lengthSq() < r * r; };

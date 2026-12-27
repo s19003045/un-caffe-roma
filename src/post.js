@@ -9,7 +9,7 @@ export function makePost(renderer) {
   }`.replace(' #include', '\n#include')); let on = true;
   const pass = (mat, to) => { quad.material = mat; renderer.setRenderTarget(to); renderer.render(quad, cam); };
   return {
-    mix, glow: 0.42, get on() { return on; }, set on(v) { on = v; }, size(w, h, r) { main.setSize(w * r, h * r); a.setSize((w * r) / 4, (h * r) / 4); b.setSize((w * r) / 4, (h * r) / 4); },
+    mix, glow: 0.42, get on() { return on; }, set on(v) { on = v; }, size(w, h, r) { const s = r >= 1.4 ? 2 : 4; /* 點夠密的螢幕，邊緣修兩次就看不出鋸齒 */ if (main.samples !== s) { main.samples = s; main.dispose(); } main.setSize(w * r, h * r); a.setSize((w * r) / 4, (h * r) / 4); b.setSize((w * r) / 4, (h * r) / 4); },
     render(scene, camera) { renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera); const px = a.width, py = a.height; if (on) { blur.uniforms.cut.value = 0.62 * (1 - mix.uniforms.focus.value); blur.uniforms.m.value = main.texture; blur.uniforms.d.value.set(1 / px, 0); pass(blur, b); blur.uniforms.cut.value = 0; for (const [s, t, dx, dy] of [[b, a, 0, 1], [a, b, 2, 0], [b, a, 0, 2]]) { blur.uniforms.m.value = s.texture; blur.uniforms.d.value.set(dx / px, dy / py); pass(blur, t); } } mix.uniforms.k.value = on ? this.glow : 0; pass(mix, null); },
   };
 }

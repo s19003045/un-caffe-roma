@@ -1,13 +1,13 @@
 // 材質與積木工具：很多小零件併成一個 mesh，套上柔和的卡通明暗、油畫般的色斑與深褐色描邊
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { dividi, salda, unisci, palla } from './dettaglio.js';
 
 export const INK = '#3a2018', TAU = Math.PI * 2, PI = Math.PI;
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k, ease = (k) => ((k = clamp(k)), k * k * (3 - 2 * k));
 
 let s = 20261227;
-export const seed = (n) => { s = n; };
+export const seed = (n) => { s = n; }, seme = () => s;
 export const rnd = (a = 1, b) => { s = (s * 1664525 + 1013904223) % 4294967296; const r = s / 4294967296; return b === undefined ? r * a : a + r * (b - a); };
 export const pick = (arr) => arr[Math.floor(rnd(arr.length))];
 
@@ -19,16 +19,27 @@ const ramp = (() => {
 })();
 
 // 全部材質共用的環境參數：室內範圍要暗一點、暖一點；rim 是人物邊緣的光
-export const AIR = { room: { value: new THREE.Color(1, 1, 1) }, rim: { value: new THREE.Color('#ffcf8a') }, rimK: { value: 0.35 }, time: { value: 0 }, near: { value: 0 }, stanze: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 1, 0)) } }; // stanze：長街上走得進去的兩個房間，每個三組：[中心 x, 中心 z, cos, sin]、[半寬, 半深, 0, 0]、[燈 x, y, z, 多亮]
+export const AIR = { room: { value: new THREE.Color(1, 1, 1) }, rim: { value: new THREE.Color('#ffcf8a') }, rimK: { value: 0.35 }, time: { value: 0 }, near: { value: 0 }, luA: { value: new THREE.Vector3(-99, -99, -99) }, luZ: { value: new THREE.Vector3(99, 99, 99) }, stanze: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 1, 0)) } }; // stanze：長街上走得進去的兩個房間，每個三組：[中心 x, 中心 z, cos, sin]、[半寬, 半深, 0, 0]、[燈 x, y, z, 多亮]
 // 走進去的時候，貼到眼前的人會化開，不會整張臉塞滿畫面
 const MELT = (d) => `if (uNear > 0.5) { float q = ${d}; if (q < 0.64 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.38, 0.62, q)) discard; }`;
+// 油畫般的色斑：事先算好一塊 32×32×32 的亂數，畫的時候查三次就好（原本每個點要現算 24 次）
+const NUBE = (() => { const n = 32, d = new Uint8Array(n * n * n); let a = 7; for (let i = 0; i < d.length; i++) { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; d[i] = a >>> 24; } const t = new THREE.Data3DTexture(d, n, n, n); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return { value: t }; })();
 const NOISE = `
-  float h31(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-  float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-    return mix(mix(mix(h31(i), h31(i+vec3(1,0,0)), f.x), mix(h31(i+vec3(0,1,0)), h31(i+vec3(1,1,0)), f.x), f.y), mix(mix(h31(i+vec3(0,0,1)), h31(i+vec3(1,0,1)), f.x), mix(h31(i+vec3(0,1,1)), h31(i+vec3(1,1,1)), f.x), f.y), f.z); }`;
+  uniform sampler3D uNube; uniform vec3 uLuA, uLuZ;
+  float vn(vec3 p){ vec3 i = floor(p), f = fract(p); return texture(uNube, (i + f*f*(3.0-2.0*f) + 0.5) / 32.0).r; }`;
+// 影子的邊緣要查 16 次才柔和，但大部分地方整片亮或整片暗：先查 6 次，都一樣就不用再查
+{ const K = 'shadowmap_pars_fragment', S = THREE.ShaderChunk[K], a = 'uv -= f * texelSize;', z = '#elif defined( SHADOWMAP_TYPE_VSM )', i = S.indexOf(a) + a.length, j = S.indexOf(z), q = (x, y) => `texture2DCompare( shadowMap, uv + vec2( ${x}.0, ${y}.0 ) * texelSize, shadowCoord.z )`; THREE.ShaderChunk[K] = `${S.slice(0, i)}\n float so = ${[[-1, -1], [2, -1], [-1, 2], [2, 2], [0, 0], [1, 1]].map(([x, y]) => q(x, y)).join(' + ')};\n if (so < 0.5) shadow = 0.0; else if (so < 5.5) {\n${S.slice(i, j)}\n }\n${S.slice(j)}`; }
+// 店裡的燈：只照得到店附近，遠的地方整段跳過；算法和 three.js 的卡通材質一樣，只是把七盞燈合起來算一次顏色。背對太陽的面不用查影子
+const LUCI = (() => { let c = THREE.ShaderChunk.lights_fragment_begin; const a = c.indexOf('#if ( NUM_POINT_LIGHTS > 0 )'), z = c.indexOf('#if ( NUM_SPOT_LIGHTS > 0 )'); c = c.slice(0, a) + `
+  #if NUM_POINT_LIGHTS > 0
+  if (all(greaterThan(vPw, uLuA)) && all(lessThan(vPw, uLuZ))) { vec3 so = vec3(0.0);
+    for (int i = 0; i < NUM_POINT_LIGHTS; i++) { vec3 v = pointLights[i].position - geometryPosition; float d2 = dot(v, v) + 1e-4, k = pointLights[i].distance, x = d2 / (k * k); if (x < 1.0) { float q = inversesqrt(d2), w = 1.0 - x * x; so += pointLights[i].color * (q * sqrt(q) * w * w * texture2D(gradientMap, vec2(dot(geometryNormal, v) * q * 0.5 + 0.5, 0.0)).r); } }
+    reflectedLight.directDiffuse += so * RECIPROCAL_PI * material.diffuseColor; }
+  #endif
+` + c.slice(z); return c.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\([^;]*\)) : 1\.0;/g, 'if (receiveShadow && dot(geometryNormal, directLight.direction) > -0.17) directLight.color *= $1;'); })();
 export function painterly(mat, { grain = 1, rim = false, bind = false, melt = rim } = {}) {
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uSt: AIR.stanze, uRoom: AIR.room, uRim: AIR.rim, uRimK: AIR.rimK, uNear: AIR.near });
+    Object.assign(sh.uniforms, { uSt: AIR.stanze, uRoom: AIR.room, uRim: AIR.rim, uRimK: AIR.rimK, uNear: AIR.near, uNube: NUBE, uLuA: AIR.luA, uLuZ: AIR.luZ });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPw; varying vec3 vPn;')
       .replace('#include <project_vertex>', `#include <project_vertex>\n vec4 pw = vec4(transformed, 1.0);\n #ifdef USE_INSTANCING\n pw = instanceMatrix * pw;\n #endif\n vPw = (modelMatrix * pw).xyz; vPn = ${bind ? 'position' : 'vPw'};`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPw; varying vec3 vPn; uniform vec4 uSt[6]; uniform vec3 uRoom, uRim; uniform float uRimK, uNear;${NOISE}`)
@@ -36,6 +47,7 @@ export function painterly(mat, { grain = 1, rim = false, bind = false, melt = ri
         { float a = vn(vPn * vec3(1.1, 1.7, 1.1)), b = vn(vPn * vec3(7.0, 3.4, 7.0) + 9.0), c = vn(vPn * vec3(26.0, 11.0, 26.0));
           float n = a * 0.5 + b * 0.32 + c * 0.18 - 0.5;
           diffuseColor.rgb *= 1.0 + n * ${(0.34 * grain).toFixed(3)} * vec3(0.95, 1.05, 1.15); }`)
+      .replace('#include <lights_fragment_begin>', LUCI)
       .replace('#include <opaque_fragment>', `${melt ? MELT('length(vViewPosition)') : ''}
         // rim：人物邊緣的光；lo：店裡背光的臉也留一點暖色，不會發青
         { vec3 q = abs(vPw - vec3(0.0, 2.2, -0.7)) - vec3(5.22, 2.6, 4.92); float inR = 1.0 - smoothstep(-0.02, 0.12, max(q.x, max(q.y, q.z)));
@@ -83,7 +95,7 @@ export const ink = new THREE.ShaderMaterial({
 
 // 人物用的墨線：每個零件粗細不同，顏色帶一點布料本身的顏色
 export const skinInk = ink.clone(); skinInk.vertexColors = true; skinInk.uniforms.k.value = 0.0013; skinInk.uniforms.maxT.value = 0.008; skinInk.uniforms.uNear = AIR.near;
-skinInk.vertexShader = ink.vertexShader.replace('uniform float k, maxT;', 'uniform float k, maxT; attribute float ol; varying vec3 vTone; varying float vNear;').replace('* min(-mvPosition.z * k, maxT);', '* min(-mvPosition.z * k, maxT) * ol;\n vTone = color; vNear = length(mvPosition.xyz);').replace('#include <fog_vertex>', 'if (ol < 0.02) gl_Position = vec4(3.0, 3.0, 3.0, 1.0);\n #include <fog_vertex>');
+skinInk.vertexShader = ink.vertexShader.replace('uniform float k, maxT;', 'uniform float k, maxT; attribute float ol; varying vec3 vTone; varying float vNear;').replace('* min(-mvPosition.z * k, maxT);', '* min(-mvPosition.z * k, maxT) * ol;\n vTone = color.rgb; vNear = length(mvPosition.xyz);').replace('#include <fog_vertex>', 'if (ol < 0.02) gl_Position = vec4(3.0, 3.0, 3.0, 1.0);\n #include <fog_vertex>');
 skinInk.fragmentShader = ink.fragmentShader.replace('uniform vec3 ink;', 'uniform vec3 ink; varying vec3 vTone; varying float vNear; uniform float uNear;').replace('void main() {', `void main() { ${MELT('vNear')}`).replace('vec4(ink, 1.0)', 'vec4(mix(ink, vTone * vec3(0.46, 0.3, 0.22), 0.7), 1.0)');
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
@@ -97,8 +109,7 @@ export class Builder {
   // 之後加進來的零件都放在這個座標系裡
   at(x, y, z, ry = 0, f, scale = 1) { this.frames.push(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), V(scale, scale, scale))); f(this); this.frames.pop(); return this; }
   add(geo, color, x = 0, y = 0, z = 0, { rx = 0, ry = 0, rz = 0, scale, order = 'XYZ' } = {}) {
-    const g = geo; if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
-    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+    const g = geo; for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name); if (!g.index) salda(g);
     g.applyMatrix4(m4.compose(p.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz, order)), scale ? V(...scale) : one));
     for (let i = this.frames.length - 1; i >= 0; i--) g.applyMatrix4(this.frames[i]);
     const n = g.attributes.position.count, c = new Float32Array(n * 3);
@@ -118,9 +129,9 @@ export class Builder {
   // 四個角（逆時針）的平面
   quad(a, b, c, d, color) { const g = new THREE.BufferGeometry(), P = [a, b, c, a, c, d].flat(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return this.add(g, color); }
   // 葉叢：一團團疊起來的球，顏色在幾種之間變化
-  leaves(n, R, r, colors, x, y, z, sc = [1, 1, 1], o = {}) { for (let i = 0; i < n; i++) { const a = rnd(TAU), h = rnd(-1, 1), k = Math.sqrt(1 - h * h) * R * rnd(0.5, 1); this.add(new THREE.IcosahedronGeometry(r * rnd(0.65, 1.15), o.det ?? 1), pick(colors), x + Math.cos(a) * k * sc[0], y + h * R * sc[1], z + Math.sin(a) * k * sc[2], { ry: rnd(3), rx: rnd(3), scale: [1, o.flat ?? 0.8, 1] }); } return this; }
+  leaves(n, R, r, colors, x, y, z, sc = [1, 1, 1], o = {}) { for (let i = 0; i < n; i++) { const a = rnd(TAU), h = rnd(-1, 1), k = Math.sqrt(1 - h * h) * R * rnd(0.5, 1); this.add(palla(r * rnd(0.65, 1.15), o.det ?? 1), pick(colors), x + Math.cos(a) * k * sc[0], y + h * R * sc[1], z + Math.sin(a) * k * sc[2], { ry: rnd(3), rx: rnd(3), scale: [1, o.flat ?? 0.8, 1] }); } return this; }
   build({ outline = true, cast = true, receive = true, mat = toon, bake = true } = {}) {
-    const g = mergeGeometries(this.parts, false); this.parts.forEach((x) => x.dispose()); this.parts = [];
+    const g = unisci(this.parts); this.parts.forEach((x) => x.dispose()); this.parts = [];
     const mesh = new THREE.Mesh(g, mat); mesh.castShadow = cast; mesh.receiveShadow = receive; if (bake && mat === toon) mesh.userData.bake = `${+outline}${+cast}${+receive}`;
     if (outline) { const o = new THREE.Mesh(g, ink); o.raycast = () => {}; mesh.add(o); } return mesh;
   }
@@ -150,12 +161,12 @@ export function panel(w, h, map, x, y, z, o = {}) {
   m.position.set(x, y + h / 2, z); m.rotation.set(o.rx ?? 0, o.ry ?? 0, 0); m.receiveShadow = !o.glow; return m;
 }
 
-// 把不會動的零件依位置與材質併成大塊，減少繪製次數
-export function bake(root, cell = 14) {
-  root.updateMatrixWorld(true); const bins = new Map(), gone = [];
+// 把不會動的零件依位置重新分格再合併；nome 決定每個零件放哪一格，回傳 [格子名稱, mesh]
+export function bake(root, nome) {
+  root.updateMatrixWorld(true); const bins = new Map(), gone = [], out = [];
   root.traverse((m) => { if (!m.userData.bake) return; let o = m; while (o) { if (o.userData.live) return; o = o.parent; }
-    const g = m.geometry.clone().applyMatrix4(m.matrixWorld); g.computeBoundingBox(); const c = g.boundingBox.getCenter(V()), k = `${m.userData.bake}|${Math.floor(c.x / cell)}|${Math.floor(c.z / cell)}`; (bins.get(k) ?? bins.set(k, []).get(k)).push(g); gone.push(m); });
+    for (const [c, x] of dividi(m.geometry.clone().applyMatrix4(m.matrixWorld), nome)) { const k = `${m.userData.bake}|${c}`; (bins.get(k) ?? bins.set(k, []).get(k)).push(x); } gone.push(m); });
   gone.forEach((m) => { m.parent.remove(m); m.geometry.dispose(); });
-  for (const [k, list] of bins) { const [o, cast, rec] = k, g = mergeGeometries(list, false); list.forEach((x) => x.dispose()); const mesh = new THREE.Mesh(g, toon); mesh.castShadow = cast === '1'; mesh.receiveShadow = rec === '1'; root.add(mesh); if (o === '1') { const l = new THREE.Mesh(g, ink); l.raycast = () => {}; root.add(l); } }
+  for (const [k, list] of bins) { const [o, cast, rec] = k, b = new Builder(); b.parts = list; const mesh = b.build({ outline: o === '1', cast: cast === '1', receive: rec === '1', bake: false }); root.add(mesh); out.push([k.slice(4), mesh]); } return out;
 }
 export const softSprite = canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.4, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });

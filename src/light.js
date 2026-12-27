@@ -26,10 +26,10 @@ export function makeLight(scene, reg) {
         vec2 g = vec2(atan(v.x, v.z) * 90.0, v.y * 130.0), id = floor(g), f = fract(g) - 0.5; float r = h(id); c += vec3(1.0, 0.95, 0.85) * step(0.972, r) * smoothstep(0.28, 0.0, length(f - (vec2(h(id + 3.0), h(id + 7.0)) - 0.5) * 0.5)) * star * (0.6 + 0.4 * sin(t * 1.7 + r * 900.0)) * smoothstep(0.05, 0.3, y);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
-      }` })); dome.renderOrder = -10; dome.frustumCulled = false; scene.add(dome);
+      }` })); dome.renderOrder = 1; /* 最後才畫天空，被房子擋住的地方不用算雲 */ dome.frustumCulled = false; scene.add(dome);
 
   // 店裡的燈、街燈的光暈
-  const bulbs = reg.lamps.map((l) => { const p = new THREE.PointLight(l.fire ? '#ff9a4a' : '#ffbf78', 0, l.d, 1.5); p.position.set(l.x, l.y, l.z); scene.add(p); return [p, l]; });
+  const bulbs = reg.lamps.map((l) => { const p = new THREE.PointLight(l.fire ? '#ff9a4a' : '#ffbf78', 0, l.d, 1.5); p.position.set(l.x, l.y, l.z); scene.add(p); return [p, l]; }); for (const k of ['x', 'y', 'z']) { AIR.luA.value[k] = Math.min(...reg.lamps.map((l) => l[k] - l.d)); AIR.luZ.value[k] = Math.max(...reg.lamps.map((l) => l[k] + l.d)); }
   const halo = (list, size, color) => { const g = new THREE.BufferGeometry().setFromPoints(list), m = new THREE.Points(g, new THREE.PointsMaterial({ map: softSprite, color, size, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); m.material.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>\n { vec4 q = projectionMatrix * vec4(mvPosition.xyz * max(0.2, 1.0 - ${(size * 0.27).toFixed(2)} / length(mvPosition.xyz)), 1.0); gl_Position.z = q.z / q.w * gl_Position.w; }`); }; m.material.customProgramCacheKey = () => `halo${size}`; scene.add(m); return m; };
   const street = halo(reg.bulbs, 1.7, '#ffb765'), core = halo(reg.bulbs, 0.42, '#fff0cc'), fest = halo(reg.lucine, 0.42, '#ffd08a'), ember = halo(reg.glowSpots.map((p) => V(...p)), 1.6, '#ff7a30'), pend = halo(reg.lamps.filter((l) => l.d === 8).map((l) => V(l.x, l.y + 0.22, l.z)), 1.5, '#ffd08a');
   // 街燈照到地面的暖光（不用真的光源，省效能）
