@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Un caffè｜羅馬街角，上班前的一杯</title>
+  <meta name="description" content="走進羅馬轉角的老咖啡館，跟老闆點一杯 un caffè，深呼吸兩次，選好今天最重要的一件事，再開始工作。">
+  <meta name="theme-color" content="#24130d">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b5402e'/%3E%3Cpath d='M16 26h28v10a13 13 0 0 1-13 13h-2a13 13 0 0 1-13-13z' fill='%23fff6e6'/%3E%3Cpath d='M44 29h3a6 6 0 0 1 0 12h-4' fill='none' stroke='%23fff6e6' stroke-width='4'/%3E%3Cpath d='M25 20c-3-4 3-6 0-10M35 20c-3-4 3-6 0-10' fill='none' stroke='%23fff6e6' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body class="loading">
+  <canvas id="scene" aria-label="羅馬街角咖啡館的 3D 場景。可以拖曳轉動視角，點人、貓、機車、鴿子和噴泉都有反應；按「走進去」可以自己走。" tabindex="0"></canvas>
+  <div id="bubbles" aria-hidden="true"></div>
+
+  <header id="top" class="ui">
+    <h1><span lang="it">Un caffè</span><small id="sub"><i>羅馬街角，</i><i>上班前的一杯</i></small></h1>
+    <nav aria-label="設定">
+      <button id="b-time" class="round" aria-label="換成晚上" title="早晨／夜晚（N）"><svg viewBox="0 0 24 24" class="i-sun"><circle cx="12" cy="12" r="4.4"/><path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M5.3 18.7l1.9-1.9M16.8 7.2l1.9-1.9"/></svg><svg viewBox="0 0 24 24" class="i-moon"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></svg><span>換晚上</span></button>
+      <button class="round b-sound" aria-label="聲音：關" title="聲音（M）"><svg viewBox="0 0 24 24"><path d="M4 9.6v4.8h3.4L12 18.6V5.4L7.4 9.6z"/><path class="w1" d="M15 9.2a4 4 0 0 1 0 5.6"/><path class="w2" d="M17.6 6.6a7.6 7.6 0 0 1 0 10.8"/><path class="x" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg><span>聲音關</span></button>
+      <button id="b-cast" class="round" aria-label="認識店裡的人" title="認識他們"><svg viewBox="0 0 24 24"><circle cx="9" cy="8.4" r="3.4"/><path d="M3 19.4c.4-3.6 2.8-5.4 6-5.4s5.6 1.8 6 5.4"/><path d="M15.4 5.4a3.2 3.2 0 0 1 0 6M17.4 14.3c2.1.7 3.3 2.4 3.6 5.1"/></svg><span>店裡的人</span></button>
+      <button id="b-hide" class="round" aria-label="只看畫面" title="只看畫面（H）"><svg viewBox="0 0 24 24"><path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.8"/></svg><span>只看畫面</span></button>
+    </nav>
+  </header>
+
+  <footer id="bottom" class="ui">
+    <p id="now"><b id="now-scene"></b><span id="now-thing"></span></p>
+    <div id="dock">
+      <div id="views" role="group" aria-label="從哪裡看">
+        <button data-view="city">城市</button><button data-view="piazza">廣場</button><button data-view="corner">街角</button><button data-view="caffe">咖啡館</button><button data-view="banco">吧台</button>
+      </div>
+      <div id="go"><button id="b-walk" class="ghost" title="自己走進去逛（6）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12.6" cy="4.6" r="2.1"/><path d="M12.4 9.2l-1.6 5.2 3 2.4.8 4.4M10.8 14.4L9.4 18l-2.6 2.8M12.4 9.2l-3.2 1.4-1.2 3M12.4 9.2l2 2.6 2.8.8"/></svg>走進去</button><button id="b-order" class="main">點一杯</button></div>
+    </div>
+  </footer>
+  <button id="b-back" class="ghost" hidden>顯示按鈕</button>
+
+  <section id="walk" aria-label="走進去" hidden>
+    <button id="w-exit" class="ghost">離開走動</button>
+    <button id="w-bag" class="ghost" title="拿出來看看（Q）" hidden></button>
+    <p id="w-hint" role="status"></p>
+    <div id="w-stick" aria-hidden="true"><i></i></div>
+    <div id="w-acts"></div>
+  </section>
+
+  <aside id="card" role="dialog" aria-label="人物介紹" hidden><button class="close" aria-label="關閉">×</button><h2 lang="it"></h2><p class="role"></p><p class="bio"></p><p class="cup"></p><p class="tip"></p></aside>
+  <section id="cast" role="dialog" aria-modal="true" aria-label="店裡的人" hidden><div class="sheet"><button class="close" aria-label="關閉">×</button><h2>店裡的人</h2><p class="lead">點一個名字，走過去看看。</p><ul></ul></div></section>
+
+  <section id="ritual" aria-label="點一杯" hidden>
+    <div id="cap" aria-live="polite"><p class="it" lang="it"></p><p class="zh"></p></div>
+    <div id="breath" hidden><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" class="track"/><circle cx="100" cy="100" r="88" class="arc" pathLength="100"/></svg><div class="disc"></div><p></p></div>
+    <div id="ask"></div>
+    <button id="r-sound" class="round b-sound" aria-label="聲音：關" title="聲音（M）"><svg viewBox="0 0 24 24"><path d="M4 9.6v4.8h3.4L12 18.6V5.4L7.4 9.6z"/><path class="w1" d="M15 9.2a4 4 0 0 1 0 5.6"/><path class="w2" d="M17.6 6.6a7.6 7.6 0 0 1 0 10.8"/><path class="x" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg></button><button id="r-skip" class="ghost">快一點</button><button id="r-quit" class="ghost">離開</button>
+  </section>
+
+  <section id="receipt" role="dialog" aria-modal="true" aria-label="收據" hidden><div class="paper"><h2 lang="it">Caffè Ottobrata</h2><p class="addr">羅馬，廣場轉角</p><dl></dl><p class="bye" lang="it"></p><p class="bye-zh"></p><div class="stamp" aria-hidden="true"></div></div><div class="after"><button id="p-work" class="main">開始工作</button><button id="p-stay" class="ghost">再坐一會兒</button></div></section>
+
+  <div id="veil" aria-hidden="true"><p lang="it">Un caffè</p><span>磨豆子，等一下下</span></div>
+  <p id="fail" hidden>這台裝置的瀏覽器打不開 3D 畫面。請換一個瀏覽器，或打開硬體加速再試一次。</p>
+  <noscript>這個頁面需要 JavaScript。</noscript>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

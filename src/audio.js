@@ -1,0 +1,87 @@
+// 聲音：背景音樂在 music.js；這裡是噴泉、鳥、腳步、杯盤這些環境聲。全部現場合成，遠近照你站的位置
+import { makeMusic } from './music.js';
+import { DOOR, STOVE } from './plan.js';
+const KEY = 'un-caffe-roma-sound2', OLD = 'un-caffe-roma-sound', rnd = (a, b) => a + Math.random() * (b - a);
+const FONTANA = [3.2, 21.5], CASTAGNE = [-4.9, 12.3], ALBERI = [[-6.4, 15.6], [13.8, 33.4], [24.5, 11], [20, -60]], CAMPANILE = [-22, 30];
+const via = { nasone: null, orologi: null, strada: [14, -30] }; // 長街：飲水泉、鐘錶店在哪（app.js 填進來）
+
+export function makeAudio() {
+  let c = null, out, wet, band, bandLow, song, inn, outd, water, fire, moto, fx, noise, night = 0, timer = 0, wasLever = 0, levers = 0, heard = 0, bells = 14, due = {}; const me = { x: 10.8, z: 13.6, inside: false, city: false };
+  let mode = -1; try { const v = localStorage.getItem(KEY); mode = v != null ? +v : +(localStorage.getItem(OLD) ?? 0) > 0 ? 2 : -1; } catch { /* 讀不到就當沒選過 */ }
+  const g = (v, to) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; }, bq = (type, f, q, to) => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.connect(to); return n; }, to = (p, v, t = 1.2) => { p.cancelScheduledValues(c.currentTime); p.setTargetAtTime(v, c.currentTime, t / 3); };
+  const osc = (type, f, t, d, dest, det = 0) => { const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.detune.value = det; o.connect(dest); o.start(t); o.stop(t + d); return o; }, env = (t, a, v, d, dest) => { const e = c.createGain(); e.gain.value = 0; e.gain.setValueAtTime(0.0001, t); /* 先歸零，不然第一個取樣點會「啪」一下 */ e.gain.linearRampToValueAtTime(v, t + a); e.gain.exponentialRampToValueAtTime(0.0001, t + a + d); e.connect(dest); return e; };
+  const hiss = (t, d, dest, off = Math.random() * 2) => { const s = c.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(dest); s.start(t, off); s.stop(t + d); return s; }, side = (v, to) => { if (!c.createStereoPanner) return to; const p = c.createStereoPanner(); p.pan.value = v; p.connect(to); return p; };
+  const far = ([x, z]) => Math.hypot(me.x - x, me.z - z), loop = (b, to) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(to); s.start(); return s; };
+  // 噴泉：很多小水泡「咕嘟」疊起來，只有一點點沙沙聲
+  function trickle() {
+    const sr = 22050, n = sr * 7, b = c.createBuffer(2, n, sr); for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); for (let i = 0; i < 620; i++) { const f = 380 * 2 ** (Math.random() * 2.3), L = Math.round(sr * rnd(0.02, 0.075)), at = (Math.random() * n) | 0, a = 0.05 + Math.random() ** 3 * 0.42, up = rnd(0.1, 0.5) / L; let ph = 0; for (let j = 0; j < L; j++) { ph += (2 * Math.PI * f * (1 + up * j)) / sr; d[(at + j) % n] += Math.sin(ph) * a * Math.exp((-5 * j) / L) * Math.min(1, j / 20); } } let lp = 0, lp2 = 0; for (let i = 0; i < n * 1.02; i++) { lp += (Math.random() * 2 - 1 - lp) * 0.32; lp2 += (lp - lp2) * 0.06; const q = i / n, w = q > 1 ? 0 : q < 0.02 ? q / 0.02 : 1; d[i % n] += (lp - lp2) * 0.06 * (i < n ? w : 1 - (i - n) / (n * 0.02)); } } return b;
+  }
+  // 爐火與烤栗子：偶爾劈啪一聲
+  function crackle() { const sr = 22050, n = sr * 6, b = c.createBuffer(1, n, sr), d = b.getChannelData(0); for (let i = 0; i < 46; i++) { const at = (Math.random() * n) | 0, L = Math.round(sr * rnd(0.003, 0.018)), a = Math.random() ** 2 * 0.9 + 0.1; for (let j = 0; j < L; j++) d[(at + j) % n] += (Math.random() * 2 - 1) * a * Math.exp((-6 * j) / L); } return b; }
+  async function boot() {
+    c = new (window.AudioContext ?? window.webkitAudioContext)(); const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 3; comp.connect(c.destination); out = g(0, comp); noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate); { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const ir = c.createBuffer(2, c.sampleRate * 1.7, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let lp = 0; for (let i = 0; i < d.length; i++) { lp += (Math.random() * 2 - 1 - lp) * 0.5; d[i] = lp * (1 - i / d.length) ** 3.2; } } const rev = c.createConvolver(); rev.buffer = ir; rev.connect(g(0.4, out)); wet = g(1, rev);
+    // 音樂是店裡的喇叭放的：走到外面，會變小、變悶
+    band = g(0, out); band.connect(g(0.42, wet)); bandLow = bq('lowpass', 9000, 0.3, band); song = makeMusic(c, bandLow, noise); inn = g(0, out); inn.connect(g(0.3, wet)); outd = g(0, out); fx = g(0.8, out); fx.connect(g(0.25, wet));
+    water = bq('lowpass', 2600, 0.3, g(0, out)); water.vol = 0; { const v = g(0, out); water.disconnect(); water.connect(v); water.vol = v.gain; } fire = g(0, out); setTimeout(() => { loop(trickle(), water); loop(crackle(), bq('bandpass', 1500, 0.6, fire)); }, 500);
+    { const w = c.createGain(), l = c.createOscillator(), lg = g(0.006, w.gain); w.gain.value = 0.008; l.frequency.value = 0.07; l.connect(lg); l.start(); w.connect(outd); hiss(0, 1e6, bq('lowpass', 380, 0.3, w)); } // 風：一陣一陣，很輕
+    { moto = g(0, out); const lp = bq('lowpass', 420, 0.8, moto), am = g(0.5, lp), o1 = c.createOscillator(), o2 = c.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 58; o2.type = 'square'; o2.frequency.value = 19; o1.connect(am); o2.connect(g(0.34, am.gain)); o1.start(); o2.start(); moto.pitch = [o1.detune, o2.detune]; } // 偉士牌噗噗噗
+    timer = setInterval(pump, 220); heard = -1; apply();
+  }
+  const apply = () => { if (!c) return; const on = mode > 0; to(out.gain, on ? 0.85 : 0, on ? 1.5 : 0.4); heard = -1; if (on) c.resume(); else setTimeout(() => { if (mode === 0) c.suspend(); }, 700); };
+  // 站在哪裡，就聽到哪裡的聲音
+  function mix() {
+    const d = far([DOOR.x, DOOR.outer]), dw = far(FONTANA), I = me.inside, C = me.city; to(band.gain, mode !== 2 ? 0 : I ? 0.85 : C ? 0.42 : 0.6 / (1 + (d / 13) ** 1.4), 1.4); to(bandLow.frequency, I ? 9000 : C ? 5200 : Math.max(1100, 3600 - d * 150), 1.4); to(inn.gain, I ? 1.8 : 0); to(outd.gain, I ? 0.3 : C ? 1.2 : 2.4);
+    to(water.vol, C ? 0 : (I ? 0.12 : 1) * 0.27 / (1 + (dw / 7) ** 1.7) + (I || !via.nasone ? 0 : 0.075 / (1 + (far(via.nasone) / 2) ** 2))); to(fire.gain, I ? 0.1 / (1 + far(STOVE) ** 2 / 3) : 0.09 / (1 + far(CASTAGNE) ** 2 / 5));
+  }
+  const when = (k, a, b, f) => { const t = c.currentTime; if (due[k] == null) due[k] = t + rnd(0.3, 1) * a; if (t < due[k]) return; due[k] = t + rnd(a, b); f(t + 0.1); };
+  function pump() {
+    if (!c || mode <= 0) return; if (mode === 2) song.pump(); if (me.inside) {
+      when('clink', 7, 18, (t) => clink(t, rnd(0.008, 0.02), rnd(0.8, 1.1), inn)); when('saucer', 14, 34, (t) => { clink(t, 0.012, 0.7, inn); clink(t + 0.22, 0.007, 0.8, inn); }); if (night) when('cards', 9, 20, (t) => { for (let i = 0; i < 3; i++) { const q = t + i * rnd(0.18, 0.4); hiss(q, 0.03, env(q, 0.001, 0.035, 0.02, bq('bandpass', 1800, 1.4, inn))); } });
+    } else {
+      const near = Math.max(0.25, 1 / (1 + Math.min(...ALBERI.map(far)) / 14)); if (!night) { when('birds', 3.5, 11, (t) => sparrow(t, 0.05 * near)); when('coo', 11, 26, (t) => coo(t, 0.05 / (1 + far([3, 15.5]) / 10))); } when('steps', 8, 20, (t) => steps(t, 0.03, rnd(-0.8, 0.8))); when('leaves', 9, 22, (t) => { const s = side(rnd(-0.7, 0.7), outd); hiss(t, 2.4, env(t, 0.9, 0.022 * near, 1.4, bq('bandpass', 3400, 0.5, s))); });
+      if (via.orologi && far(via.orologi) < 5) when('tic', 0.98, 1.02, (t) => { const v = 0.0045 / (1 + far(via.orologi) / 2); osc('sine', 1850, t, 0.05, env(t, 0.002, v, 0.025, outd)); osc('sine', 1480, t + 0.5, 0.05, env(t + 0.5, 0.002, v, 0.025, outd)); });
+      when('tables', 12, 30, (t) => clink(t, 0.012, 0.9, side(rnd(-0.6, 0.6), outd))); if (!night) when('bike', 38, 80, (t) => { const s = side(rnd(-0.7, 0.7), outd); for (const k of [0, 0.16, 0.5, 0.66]) for (const f of [2637, 3951]) osc('sine', f, t + k, 0.6, env(t + k, 0.002, 0.012, 0.42, s)); });
+    }
+    if (c.currentTime > bells) { bells = c.currentTime + rnd(75, 120); const v = (me.inside ? 0.012 : 0.03) * (me.city ? 1.4 : 1 / (1 + far(CAMPANILE) / 60)); for (let i = 0; i < 3 + (night ? 1 : 0); i++) bell(c.currentTime + 0.2 + i * 2.1, v); }
+  }
+  const clink = (t, v = 0.06, k = 1, dest = fx) => { for (const [f, a] of [[2350, 1], [3710, 0.6], [5480, 0.35], [7900, 0.15]]) osc('sine', f * k * rnd(0.985, 1.015), t, 0.4, env(t, 0.001, v * a, 0.16 + 0.1 / a / 6, dest)); }, steps = (t, v, pan = 0) => { const s = side(pan, outd); for (let i = 0; i < 6; i++) step1(t + i * 0.5, v * Math.sin(((i + 1) / 7) * Math.PI), s, 0); }, bell = (t, v) => { for (const [k, a, d] of [[0.5, 0.7, 5], [1, 1, 4], [1.19, 0.6, 3], [1.5, 0.5, 2.6], [2, 0.6, 2], [2.74, 0.3, 1.4], [3.8, 0.15, 0.8]]) osc('sine', 330 * k, t, d + 0.2, env(t, 0.006, v * a, d, wet)); };
+  // 一步：鞋跟先到，鞋底再到
+  const step1 = (t, v, dest, wood) => { const f = (wood ? 330 : 560) * rnd(0.88, 1.12); hiss(t, 0.09, env(t, 0.003, v, 0.05, bq('bandpass', f, 1.1, dest))); osc('sine', wood ? 105 : 130, t, 0.09, env(t, 0.003, v * 0.6, 0.06, dest)); hiss(t + 0.055, 0.08, env(t + 0.055, 0.004, v * 0.5, 0.045, bq('bandpass', f * 1.9, 0.9, dest))); };
+  const sparrow = (t, v) => { const s = side(rnd(-0.9, 0.9), outd), f = rnd(3300, 4600), n = 2 + ((Math.random() * 5) | 0); let q = t; for (let i = 0; i < n; i++) { const d = rnd(0.05, 0.1), o = osc('sine', f * rnd(0.94, 1.1), q, d + 0.04, env(q, 0.012, v * rnd(0.6, 1), d, s)); o.frequency.linearRampToValueAtTime(f * rnd(1.12, 1.4), q + d * 0.4); o.frequency.linearRampToValueAtTime(f * rnd(0.85, 1), q + d); q += d + rnd(0.05, 0.16); } };
+  const coo = (t, v) => { const s = bq('lowpass', 900, 0.4, side(rnd(-0.5, 0.5), outd)); for (const [a, d, f] of [[0, 0.28, 330], [0.36, 0.62, 372], [1.08, 0.3, 338]]) { const e = c.createGain(); e.gain.value = 0; e.gain.setValueAtTime(0, t + a); e.gain.linearRampToValueAtTime(v, t + a + d * 0.35); e.gain.linearRampToValueAtTime(0, t + a + d); e.connect(s); const o = osc('sine', f, t + a, d + 0.02, e); o.frequency.linearRampToValueAtTime(f * 1.07, t + a + d * 0.4); o.frequency.linearRampToValueAtTime(f * 0.95, t + a + d); } };
+  // 音樂盒：叮一聲，慢慢散掉
+  const lama = (f, t, v, dest) => { osc('sine', f, t, 1.9, env(t, 0.003, v, 1.7, dest)); osc('sine', f * 2.01, t, 0.9, env(t, 0.002, v * 0.32, 0.7, dest)); osc('sine', f * 5.4, t, 0.12, env(t, 0.001, v * 0.1, 0.08, dest)); };
+  const FX = {
+    carica: (t) => { for (let i = 0; i < 9; i++) { const q = t + i * 0.13; osc('sine', 900 + (i % 2) * 160, q, 0.05, env(q, 0.001, 0.022, 0.03, fx)); } },
+    // 對時：咕咕兩聲，接一段音樂盒
+    carillon: (t) => { for (let i = 0; i < 2; i++) for (const [k, f] of [[0, 784], [0.3, 622]]) { const q = t + i * 0.95 + k; osc('triangle', f, q, 0.26, env(q, 0.03, 0.05, 0.19, bq('lowpass', 1500, 0.4, fx))); } const N = [[0, 76], [0.75, 79], [1.5, 84], [2.25, 83], [2.62, 81], [3, 79], [4.5, 76], [5.25, 77], [6, 79], [6.75, 81], [7.12, 79], [7.5, 77], [8.25, 74], [9, 72]], S = [[0, 60], [1.5, 64], [3, 55], [4.5, 60], [6, 65], [7.5, 55], [9, 48]], b = t + 2.3; for (const [d, m] of N) lama(440 * 2 ** ((m - 69) / 12), b + d * 0.62, 0.05, fx); for (const [d, m] of S) lama(440 * 2 ** ((m + 12 - 69) / 12), b + d * 0.62, 0.022, fx); },
+    pagina: (t) => { const f = bq('bandpass', 1900, 0.8, fx); f.frequency.linearRampToValueAtTime(3400, t + 0.35); hiss(t, 0.5, env(t, 0.12, 0.032, 0.28, f)); }, corda: (t) => { for (let i = 0; i < 6; i++) { const q = t + i * 0.38; hiss(q, 0.2, env(q, 0.06, 0.016, 0.1, bq('bandpass', 640 + (i % 2) * 90, 1.4, fx))); } },
+    calcio: (t) => { const o = osc('sine', 170, t, 0.16, env(t, 0.003, 0.2, 0.11, fx)); o.frequency.exponentialRampToValueAtTime(70, t + 0.12); hiss(t, 0.05, env(t, 0.001, 0.07, 0.035, bq('lowpass', 900, 0.8, fx))); }, muro: (t) => { const o = osc('sine', 120, t, 0.2, env(t, 0.003, 0.12, 0.14, fx)); o.frequency.exponentialRampToValueAtTime(62, t + 0.15); hiss(t, 0.06, env(t, 0.001, 0.035, 0.04, bq('lowpass', 600, 0.8, fx))); },
+    acqua: (t) => { for (let i = 0; i < 16; i++) { const q = t + i * 0.11 + rnd(0, 0.06); osc('sine', rnd(500, 1300), q, 0.09, env(q, 0.004, 0.02, 0.06, fx)); } hiss(t, 2, env(t, 0.2, 0.02, 1.5, bq('bandpass', 2100, 0.6, fx))); }, campane: (t) => { for (let i = 0; i < 3; i++) bell(t + 0.3 + i * 2.2, 0.055); },
+    // 剝皮、嚼、聞一下
+    peel: (t) => { for (let i = 0; i < 5; i++) { const q = t + i * 0.04 + rnd(0, 0.02); hiss(q, 0.06, env(q, 0.004, rnd(0.03, 0.06), 0.045, bq('bandpass', rnd(1500, 2900), 1.6, fx))); } }, munch: (t) => { for (let i = 0; i < 3; i++) { const q = t + i * 0.24; hiss(q, 0.12, env(q, 0.012, 0.075, 0.08, bq('bandpass', 620 - i * 60, 1.3, fx))); hiss(q, 0.05, env(q, 0.003, 0.03, 0.04, bq('bandpass', 1900, 1.5, fx))); } }, breath: (t) => { const f = bq('bandpass', 700, 0.8, fx); f.frequency.linearRampToValueAtTime(1500, t + 0.9); hiss(t, 1.1, env(t, 0.45, 0.035, 0.5, f)); },
+    tap: (t) => { osc('sine', 520, t, 0.1, env(t, 0.002, 0.08, 0.07, fx)); }, cup: (t) => { clink(t, 0.09); hiss(t, 0.05, env(t, 0.001, 0.08, 0.03, bq('bandpass', 700, 1, fx))); }, spoon: (t) => { for (let i = 0; i < 3; i++) clink(t + i * 0.9 + rnd(0, 0.1), 0.025, 1.35); }, coin: (t) => { for (let i = 0; i < 3; i++) for (const f of [3100, 4650, 6900]) osc('sine', f * (1 + i * 0.04), t + i * 0.13, 0.4, env(t + i * 0.13, 0.001, 0.045, 0.22, fx)); },
+    door: (t) => { for (let i = 0; i < 5; i++) for (const f of [2093, 3136, 4186]) osc('sine', f * (1 + (i % 2) * 0.12), t + i * 0.11, 0.7, env(t + i * 0.11, 0.001, 0.035, 0.45, fx)); hiss(t, 0.2, env(t, 0.02, 0.06, 0.14, bq('lowpass', 300, 1, fx))); }, grind: (t) => { hiss(t, 2.2, env(t, 0.12, 0.13, 1.9, bq('bandpass', 1300, 0.9, fx))); osc('sawtooth', 92, t, 2.2, env(t, 0.1, 0.06, 1.9, bq('lowpass', 500, 1, fx))); }, lever: (t) => { hiss(t, 0.08, env(t, 0.002, 0.1, 0.05, bq('lowpass', 420, 1, fx))); hiss(t + 0.1, 1.6, env(t + 0.1, 0.2, 0.025, 1.2, bq('highpass', 3500, 0.5, fx))); }, pour: (t) => { FX.lever(t); hiss(t + 0.5, 6.5, env(t + 0.5, 0.8, 0.05, 5.4, bq('bandpass', 950, 1.6, fx))); }, sip: (t) => { hiss(t, 0.5, env(t, 0.16, 0.05, 0.26, bq('bandpass', 2400, 1.2, fx))); }, steam: (t) => { hiss(t + 0.8, 3, env(t + 0.8, 0.6, 0.045, 2.2, bq('highpass', 2600, 0.4, fx))); }, print: (t) => { for (let i = 0; i < 14; i++) { const q = t + i * 0.085; hiss(q, 0.05, env(q, 0.002, 0.05, 0.035, bq('bandpass', 1900 + (i % 3) * 300, 2, fx))); } osc('sine', 1320, t + 1.3, 0.8, env(t + 1.3, 0.002, 0.06, 0.6, fx)); },
+    horn: (t) => { for (const q of [0, 0.2]) for (const f of [392, 494]) osc('sawtooth', f, t + q, q ? 0.3 : 0.14, env(t + q, 0.01, 0.05, q ? 0.24 : 0.1, bq('lowpass', 1900, 1.2, fx))); }, flap: (t) => { for (let i = 0; i < 16; i++) { const q = t + i * 0.055 + rnd(0, 0.03); hiss(q, 0.05, env(q, 0.004, 0.06 * (1 - i / 18), 0.04, bq('bandpass', rnd(600, 1100), 1.2, fx))); } },
+    splash: (t) => { hiss(t, 1.1, env(t, 0.01, 0.13, 0.8, bq('bandpass', 1500, 0.7, fx))); for (let i = 0; i < 9; i++) { const q = t + 0.1 + rnd(0, 0.9); osc('sine', rnd(700, 1700), q, 0.08, env(q, 0.002, 0.03, 0.06, fx)); } }, purr: (t) => { for (let i = 0; i < 44; i++) { const q = t + i * 0.042; hiss(q, 0.03, env(q, 0.006, 0.11 * (0.55 + 0.45 * Math.sin((i / 22) * Math.PI) ** 2), 0.024, bq('bandpass', 260, 1.1, fx))); } },
+    meow: (t) => { const e = env(t, 0.09, 0.14, 0.5, bq('bandpass', 1300, 1.4, fx)), o = osc('sawtooth', 520, t, 0.7, e); o.frequency.linearRampToValueAtTime(760, t + 0.17); o.frequency.linearRampToValueAtTime(430, t + 0.6); }, cheer: (t) => { for (let i = 0; i < 26; i++) { const q = t + rnd(0, 1.6); hiss(q, 0.04, env(q, 0.001, rnd(0.03, 0.09), 0.025, bq('bandpass', rnd(900, 1800), 1.4, fx))); } },
+  };
+  return {
+    via, get mode() { return Math.max(0, mode); },
+    // 按一下：有音樂 → 只有環境聲 → 關
+    cycle() { mode = { 0: 2, 2: 1, 1: 0 }[Math.max(0, mode)]; try { localStorage.setItem(KEY, mode); } catch { /* 不能存就算了 */ } if (mode && !c) boot(); apply(); return mode; },
+    wake() { if (mode > 0) { if (c) c.resume(); else boot(); } }, // 上次開著聲音：第一次碰畫面就接著放
+    begin() { if (mode === -1) mode = 2; if (mode > 0) { if (!c) boot(); else apply(); } document.dispatchEvent(new CustomEvent('sound', { detail: Math.max(0, mode) })); }, // 點一杯、走進去時，沒選過聲音就打開
+    night(n) { night = n; if (c) { song.night(n); due = {}; } }, sfx(n) { if (c && mode > 0) FX[n]?.(c.currentTime + 0.02); },
+    // 你自己的腳步
+    foot(wood, run) { if (c && mode > 0) step1(c.currentTime + 0.01, run ? 0.05 : 0.034, fx, wood); },
+    breath(inn2, d) { if (!c || mode <= 0) return; const t = c.currentTime, f = bq('bandpass', 500, 0.7, fx), e = c.createGain(); e.gain.value = 0; e.connect(f); f.frequency.setValueAtTime(inn2 ? 380 : 900, t); f.frequency.linearRampToValueAtTime(inn2 ? 950 : 320, t + d); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(0.03, t + d * 0.4); e.gain.linearRampToValueAtTime(0, t + d); hiss(t, d, e); },
+    // 每一格：鏡頭在哪、機車在哪
+    tick(dt, { inside, lever, at, city, ride }) {
+      me.x = at.x; me.z = at.z; me.inside = inside; me.city = city; if (!c || mode <= 0) return; if (inside && lever > 0.5 && wasLever <= 0.5 && ++levers % 3 === 1) this.sfx('lever'); wasLever = lever; heard -= dt; if (heard > 0) return; heard = 0.25; mix();
+      const r = ride ? Math.hypot(ride.x - me.x, ride.z - me.z) : 99, v = ride && this.r != null ? (r - this.r) / 0.25 : 0; this.r = ride ? r : null; to(moto.gain, ride && !city ? (inside ? 0.25 : 1) * 0.075 / (1 + (r / 5) ** 2) : 0, 0.5); for (const p of moto.pitch) to(p, Math.max(-150, Math.min(150, -v * 9)), 0.4);
+    },
+    stop() { clearInterval(timer); c?.close(); },
+  };
+}
